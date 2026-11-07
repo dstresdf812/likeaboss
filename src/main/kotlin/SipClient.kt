@@ -142,6 +142,16 @@ class SipClient(
         sendMessage(ack)
     }
 
+    fun replyToBye(request: SipMessage) {
+        val startLine = "SIP/2.0 200 OK"
+        val names = listOf("Via", "From", "To", "Call-ID", "CSeq")
+        val headers = request.headers.filter { header ->
+            names.any { it.equals(header.first, true) }
+        }
+        val response = SipMessage(startLine, headers)
+        sendMessage(response)
+    }
+
     companion object {
         fun createAckFor2xx(invite: SipMessage, response: SipMessage): SipMessage {
             fun header(message: SipMessage, name: String): String =

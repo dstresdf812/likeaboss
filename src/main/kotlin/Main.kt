@@ -16,7 +16,11 @@ fun main() {
         val response = client.receiveResponse(500) ?: continue
 
         println("Received: ${response.startLine}")
-
+        if (response.startLine.startsWith("BYE ")) {
+            client.replyToBye(response)
+            println("Call ended")
+            continue
+        }
         if (!response.startLine.startsWith("SIP/2.0 ")) {
             continue
         }
