@@ -1,7 +1,9 @@
 package com.dstresdf
 
+import java.net.InetSocketAddress
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.nio.channels.DatagramChannel
 import kotlin.random.Random
 
 class RtpSender {
@@ -30,5 +32,30 @@ class RtpSender {
 
         packet.flip()
         return packet
+    }
+
+    fun send(
+        samples: ShortArray,
+        localHost: String,
+        destination: InetSocketAddress
+    ) {
+        DatagramChannel
+            .open()
+            .bind(InetSocketAddress(localHost, 4000))
+            .use({ channel ->
+                var offset = 0
+                var nextSend = System.nanoTime()
+                while (offset < samples.size && !Thread.currentThread().isInterrupted) {
+                    val packet = createPacket(samples, offset)
+                    channel.send(packet, destination)
+                    offset += 160
+
+                    nextSend += 20_000_000
+                    val sleepTime = nextSend - System.nanoTime()
+                    if (sleepTime > 0) {
+                        Thread.sleep(sleepTime / 1_000_000, (sleepTime % 1_000_000).toInt())
+                    }
+                }
+            })
     }
 }
