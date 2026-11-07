@@ -21,6 +21,7 @@ class SipClient(
     }
 
     private var currentInvite: SipMessage? = null
+    private var currentAck: SipMessage? = null
 
     fun sendMessage(message: SipMessage) {
         val data = message.toByteArray()
@@ -138,8 +139,13 @@ class SipClient(
             "CSeq mismatch"
         }
 
-        val ack = createAckFor2xx(invite, response)
-        sendMessage(ack)
+        if (currentAck == null) currentAck = createAckFor2xx(invite, response)
+        sendMessage(checkNotNull(currentAck))
+    }
+
+    fun endCall() {
+        val bye = createBye(checkNotNull(currentAck))
+        sendMessage(bye)
     }
 
     fun replyToBye(request: SipMessage) {
@@ -152,33 +158,45 @@ class SipClient(
         sendMessage(response)
     }
 
-    companion object {
-        fun createAckFor2xx(invite: SipMessage, response: SipMessage): SipMessage {
-            fun header(message: SipMessage, name: String): String =
-                message.headers.first { it.first.equals(name, true) }.second
-
-            require(response.headers.none { it.first.equals("Record-Route", true) }) {
-                "Record-Route пока не поддерживается"
+    private fun createBye(ack: SipMessage): SipMessage {
+        val cseq = ack.headers.first { it.first.equals("CSeq", true) }
+            .second.substringBefore(' ').toLong() + 1
+        val headers = ack.headers.map { (name, value) ->
+            when {
+                name.equals("Via", true) ->
+                    name to "${value.substringBefore(';')};branch=z9hG4bK${UUID.randomUUID()}"
+                name.equals("CSeq", true) -> name to "$cseq BYE"
+                else -> name to value
             }
-
-            val contact = header(response, "Contact")
-            require('<' in contact && '>' in contact) {
-                "Ожидается Contact в формате <sip:...>"
-            }
-            val uri = contact.substringAfter('<').substringBefore('>')
-            val via = header(invite, "Via").substringBefore(';')
-            val cseq = header(invite, "CSeq").substringBefore(' ')
-
-            val headers = listOf(
-                "Via" to "$via;branch=z9hG4bK${UUID.randomUUID()}",
-                "Max-Forwards" to "70",
-                "From" to header(invite, "From"),
-                "To" to header(response, "To"),
-                "Call-ID" to header(invite, "Call-ID"),
-                "CSeq" to "$cseq ACK"
-            )
-
-            return SipMessage("ACK $uri SIP/2.0", headers)
         }
+        return SipMessage(ack.startLine.replaceFirst("ACK ", "BYE "), headers)
+    }
+
+    private fun createAckFor2xx(invite: SipMessage, response: SipMessage): SipMessage {
+        fun header(message: SipMessage, name: String): String =
+            message.headers.first { it.first.equals(name, true) }.second
+
+        require(response.headers.none { it.first.equals("Record-Route", true) }) {
+            "Record-Route пока не поддерживается"
+        }
+
+        val contact = header(response, "Contact")
+        require('<' in contact && '>' in contact) {
+            "Ожидается Contact в формате <sip:...>"
+        }
+        val uri = contact.substringAfter('<').substringBefore('>')
+        val via = header(invite, "Via").substringBefore(';')
+        val cseq = header(invite, "CSeq").substringBefore(' ')
+
+        val headers = listOf(
+            "Via" to "$via;branch=z9hG4bK${UUID.randomUUID()}",
+            "Max-Forwards" to "70",
+            "From" to header(invite, "From"),
+            "To" to header(response, "To"),
+            "Call-ID" to header(invite, "Call-ID"),
+            "CSeq" to "$cseq ACK"
+        )
+
+        return SipMessage("ACK $uri SIP/2.0", headers)
     }
 }
