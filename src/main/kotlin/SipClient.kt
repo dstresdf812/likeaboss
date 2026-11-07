@@ -22,6 +22,13 @@ class SipClient(
 
     private var currentInvite: SipMessage? = null
     private var currentAck: SipMessage? = null
+    private var currentBye: SipMessage? = null
+
+    enum class CallState {
+        IDLE, CALLING, CONNECTED, ENDING, ENDED
+    }
+
+    private var state = CallState.IDLE
 
     fun sendMessage(message: SipMessage) {
         val data = message.toByteArray()
@@ -84,6 +91,7 @@ class SipClient(
         val invite = createInvite()
         currentInvite = invite
         sendMessage(invite)
+        state = CallState.CALLING
     }
 
     fun cancelCall() {
@@ -141,11 +149,36 @@ class SipClient(
 
         if (currentAck == null) currentAck = createAckFor2xx(invite, response)
         sendMessage(checkNotNull(currentAck))
+        if (state == CallState.CALLING) {
+            state = CallState.CONNECTED
+        }
+    }
+
+    fun confirmBye(response: SipMessage) {
+        fun header(message: SipMessage, name: String): String =
+            message.headers.first { it.first.equals(name, true) }.second
+
+        val bye = checkNotNull(currentBye)
+        require(header(bye, "Call-ID") == header(response, "Call-ID")) {
+            "Call-ID mismatch"
+        }
+        val byeCseq = header(bye, "CSeq").trim().split(Regex("[ \\t]+"))
+        val responseCseq = header(response, "CSeq").trim().split(Regex("[ \\t]+"))
+        require(byeCseq == responseCseq) {
+            "CSeq mismatch"
+        }
+
+        state = CallState.ENDED
     }
 
     fun endCall() {
+        check(state == CallState.CONNECTED) {
+            "Call is not connected"
+        }
         val bye = createBye(checkNotNull(currentAck))
+        currentBye = bye
         sendMessage(bye)
+        state = CallState.ENDING
     }
 
     fun replyToBye(request: SipMessage) {
@@ -156,6 +189,7 @@ class SipClient(
         }
         val response = SipMessage(startLine, headers)
         sendMessage(response)
+        state = CallState.ENDED
     }
 
     private fun createBye(ack: SipMessage): SipMessage {

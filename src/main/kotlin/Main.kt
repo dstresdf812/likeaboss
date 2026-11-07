@@ -32,6 +32,12 @@ fun main() {
             it.first.equals("CSeq", true)
         }?.second ?: continue
 
+        if (cseq.endsWith(" BYE") && code in 200..299) {
+            client.confirmBye(response)
+            println("Call ended")
+            continue
+        }
+
         if (cseq.endsWith("INVITE", ignoreCase = true)) {
             when (code) {
                 in 100..199 -> println("Call in progress")
