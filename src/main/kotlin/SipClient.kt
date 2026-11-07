@@ -125,7 +125,19 @@ class SipClient(
     }
 
     fun confirmCall(response: SipMessage) {
+        fun header(message: SipMessage, name: String): String =
+            message.headers.first { it.first.equals(name, true) }.second
+
         val invite = checkNotNull(currentInvite)
+        require(header(invite, "Call-ID") == header(response, "Call-ID")) {
+            "Call-ID mismatch"
+        }
+        val inviteCseq = header(invite, "CSeq").trim().split(Regex("[ \\t]+"))
+        val responseCseq = header(response, "CSeq").trim().split(Regex("[ \\t]+"))
+        require(inviteCseq == responseCseq) {
+            "CSeq mismatch"
+        }
+
         val ack = createAckFor2xx(invite, response)
         sendMessage(ack)
     }
