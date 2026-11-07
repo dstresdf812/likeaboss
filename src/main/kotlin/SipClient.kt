@@ -90,6 +90,7 @@ class SipClient(
         val cancel = createCancel(invite)
         sendMessage(cancel)
     }
+
     fun receiveResponse(timeoutMs: Long) : SipMessage? {
         val start = System.nanoTime()
         while (true) {
@@ -121,6 +122,12 @@ class SipClient(
             }
         }
 
+    }
+
+    fun confirmCall(response: SipMessage) {
+        val invite = checkNotNull(currentInvite)
+        val ack = createAckFor2xx(invite, response)
+        sendMessage(ack)
     }
 
     companion object {
