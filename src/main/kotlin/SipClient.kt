@@ -154,6 +154,25 @@ class SipClient(
         }
     }
 
+    fun handleInviteFailure(response: SipMessage) {
+        fun header(message: SipMessage, name: String): String =
+            message.headers.first { it.first.equals(name, true) }.second
+
+        val invite = checkNotNull(currentInvite)
+        require(header(invite, "Call-ID") == header(response, "Call-ID")) {
+            "Call-ID mismatch"
+        }
+        val inviteCseq = header(invite, "CSeq").trim().split(Regex("[ \\t]+"))
+        val responseCseq = header(response, "CSeq").trim().split(Regex("[ \\t]+"))
+        require(inviteCseq == responseCseq) {
+            "CSeq mismatch"
+        }
+
+        val ack = createAckForNon2xx(invite, response)
+        sendMessage(ack)
+        state = CallState.ENDED
+    }
+
     fun confirmBye(response: SipMessage) {
         fun header(message: SipMessage, name: String): String =
             message.headers.first { it.first.equals(name, true) }.second
@@ -204,6 +223,24 @@ class SipClient(
             }
         }
         return SipMessage(ack.startLine.replaceFirst("ACK ", "BYE "), headers)
+    }
+
+    private fun createAckForNon2xx(invite: SipMessage, response: SipMessage): SipMessage {
+        fun header(message: SipMessage, name: String): String =
+            message.headers.first { it.first.equals(name, true) }.second
+
+        val uri = invite.startLine.split(' ')[1]
+        val cseq = header(invite, "CSeq").substringBefore(' ')
+        val headers = listOf(
+            "Via" to header(invite, "Via"),
+            "Max-Forwards" to "70",
+            "From" to header(invite, "From"),
+            "To" to header(response, "To"),
+            "Call-ID" to header(invite, "Call-ID"),
+            "CSeq" to "$cseq ACK"
+        ) + invite.headers.filter { it.first.equals("Route", true) }
+
+        return SipMessage("ACK $uri SIP/2.0", headers)
     }
 
     private fun createAckFor2xx(invite: SipMessage, response: SipMessage): SipMessage {

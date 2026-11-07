@@ -47,9 +47,10 @@ fun main() {
                     client.confirmCall(response)
                 }
 
-                else -> {
+                in 300..699 -> {
+                    client.handleInviteFailure(response)
                     println("Call failed: $code")
-                    break
+                    continue
                 }
             }
         }
