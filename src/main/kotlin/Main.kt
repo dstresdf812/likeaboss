@@ -40,11 +40,15 @@ fun main() {
 
         if (cseq.endsWith("INVITE", ignoreCase = true)) {
             when (code) {
-                in 100..199 -> println("Call in progress")
+                in 100..199 -> {
+                    client.handleCallProgress()
+                    println("Call in progress")
+                }
 
                 in 200..299 -> {
                     println("Call accepted!")
                     client.confirmCall(response)
+                    println("SDP телефона:\n${response.body}")
                 }
 
                 in 300..699 -> {

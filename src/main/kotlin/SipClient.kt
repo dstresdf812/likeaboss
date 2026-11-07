@@ -23,7 +23,8 @@ class SipClient(
     private var currentInvite: SipMessage? = null
     private var currentAck: SipMessage? = null
     private var currentBye: SipMessage? = null
-
+    private var callProgressReceived = false
+    private var rtpAddress: InetSocketAddress? = null
     enum class CallState {
         IDLE, CALLING, CONNECTED, ENDING, ENDED
     }
@@ -94,7 +95,14 @@ class SipClient(
         state = CallState.CALLING
     }
 
+    fun handleCallProgress() {
+        callProgressReceived = true
+    }
+
     fun cancelCall() {
+        check(state == CallState.CALLING && callProgressReceived) {
+            "Call cannot be cancelled now"
+        }
         val invite = checkNotNull(currentInvite)
         val cancel = createCancel(invite)
         sendMessage(cancel)
@@ -150,6 +158,8 @@ class SipClient(
         if (currentAck == null) currentAck = createAckFor2xx(invite, response)
         sendMessage(checkNotNull(currentAck))
         if (state == CallState.CALLING) {
+            rtpAddress = Sdp.parseAnswer(response.body)
+            println("RTP destination: $rtpAddress")
             state = CallState.CONNECTED
         }
     }
