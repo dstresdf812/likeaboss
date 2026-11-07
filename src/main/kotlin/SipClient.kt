@@ -1,7 +1,10 @@
 package com.dstresdf
 
+import java.net.InetSocketAddress
 import java.nio.ByteBuffer
 import java.nio.channels.DatagramChannel
+import java.nio.channels.Selector
+import java.nio.channels.SelectionKey
 import java.util.UUID
 
 class SipClient(
@@ -10,9 +13,12 @@ class SipClient(
         private val remoteHost: String,
         private val remotePort: Int,
 ) {
-    private val channel = DatagramChannel.open().bind(
-        java.net.InetSocketAddress(localHost, localPort)
-    );
+    private val selector = Selector.open()
+    private val channel = DatagramChannel.open().apply {
+        bind(InetSocketAddress(localHost, localPort))
+        configureBlocking(false)
+        register(selector, SelectionKey.OP_READ)
+    }
 
     private var currentInvite: SipMessage? = null
 
@@ -23,14 +29,14 @@ class SipClient(
         channel.send(java.nio.ByteBuffer.wrap(data), remoteAddress)
     }
 
-    fun receiveMessage() : ByteArray {
-        val buffer = ByteBuffer.allocate(4096);
-        channel.receive(buffer)
-        buffer.flip()
-        val arr = ByteArray(buffer.remaining())
-        buffer.get(arr)
-        return arr
-    }
+//    fun receiveMessage() : ByteArray {
+//        val buffer = ByteBuffer.allocate(4096);
+//        channel.receive(buffer)
+//        buffer.flip()
+//        val arr = ByteArray(buffer.remaining())
+//        buffer.get(arr)
+//        return arr
+//    }
 
     fun createInvite(): SipMessage {
         val sessionId = kotlin.random.Random.nextLong(1, Long.MAX_VALUE)
@@ -52,4 +58,98 @@ class SipClient(
     }
 
 
+    fun createCancel(invite: SipMessage): SipMessage {
+        fun header(name: String): String =
+            invite.headers.first { it.first.equals(name, true) }.second
+
+        val uri = invite.startLine.split(" ")[1]
+        val cseq = header("CSeq").substringBefore(" ")
+
+        val headers = listOf(
+            "Via" to header("Via"),
+            "Max-Forwards" to "70",
+            "From" to header("From"),
+            "To" to header("To"),
+            "Call-ID" to header("Call-ID"),
+            "CSeq" to "$cseq CANCEL"
+        )
+
+        return SipMessage("CANCEL $uri SIP/2.0", headers)
+    }
+
+    fun startCall() {
+        check(currentInvite == null)
+
+        val invite = createInvite()
+        currentInvite = invite
+        sendMessage(invite)
+    }
+
+    fun cancelCall() {
+        val invite = checkNotNull(currentInvite)
+        val cancel = createCancel(invite)
+        sendMessage(cancel)
+    }
+    fun receiveResponse(timeoutMs: Long) : SipMessage? {
+        val start = System.nanoTime()
+        while (true) {
+            val elapsed = System.nanoTime() - start
+            val remaining = timeoutMs - elapsed / 1_000_000
+            if (remaining <= 0) {
+                return null
+            }
+            val ready = selector.select(remaining)
+            if (ready > 0) {
+                val iterator = selector.selectedKeys().iterator()
+
+                while (iterator.hasNext()) {
+                    val key = iterator.next()
+                    iterator.remove()
+
+                    if (!key.isValid || !key.isReadable) continue
+                    val buffer = ByteBuffer.allocate(65535)
+                    val sender = channel.receive(buffer) ?: continue
+                    if (sender != InetSocketAddress(remoteHost, remotePort)) {
+                        continue
+                    }
+                    buffer.flip()
+                    val arr = ByteArray(buffer.remaining())
+                    buffer.get(arr)
+                    val message = SipMessage.toSipMessage(arr);
+                    return message
+                }
+            }
+        }
+
+    }
+
+    companion object {
+        fun createAckFor2xx(invite: SipMessage, response: SipMessage): SipMessage {
+            fun header(message: SipMessage, name: String): String =
+                message.headers.first { it.first.equals(name, true) }.second
+
+            require(response.headers.none { it.first.equals("Record-Route", true) }) {
+                "Record-Route пока не поддерживается"
+            }
+
+            val contact = header(response, "Contact")
+            require('<' in contact && '>' in contact) {
+                "Ожидается Contact в формате <sip:...>"
+            }
+            val uri = contact.substringAfter('<').substringBefore('>')
+            val via = header(invite, "Via").substringBefore(';')
+            val cseq = header(invite, "CSeq").substringBefore(' ')
+
+            val headers = listOf(
+                "Via" to "$via;branch=z9hG4bK${UUID.randomUUID()}",
+                "Max-Forwards" to "70",
+                "From" to header(invite, "From"),
+                "To" to header(response, "To"),
+                "Call-ID" to header(invite, "Call-ID"),
+                "CSeq" to "$cseq ACK"
+            )
+
+            return SipMessage("ACK $uri SIP/2.0", headers)
+        }
+    }
 }
