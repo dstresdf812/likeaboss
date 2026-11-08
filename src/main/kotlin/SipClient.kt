@@ -148,8 +148,9 @@ class SipClient(
             message.headers.first { it.first.equals(name, true) }.second
 
         val invite = checkNotNull(currentInvite)
-        require(header(invite, "Call-ID") == header(response, "Call-ID")) {
-            "Call-ID mismatch"
+        if (header(invite, "Call-ID") != header(response, "Call-ID")) {
+            println("Ignoring INVITE response from another call")
+            return
         }
         val inviteCseq = header(invite, "CSeq").trim().split(Regex("[ \\t]+"))
         val responseCseq = header(response, "CSeq").trim().split(Regex("[ \\t]+"))
