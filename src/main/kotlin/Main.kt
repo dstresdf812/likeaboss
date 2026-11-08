@@ -4,7 +4,7 @@ import java.io.File
 import java.lang.Thread.sleep
 
 fun main() {
-    val samples = Audio.readWav(File("audio_sqwoz.wav"))
+    val samples = Audio.readWav(File("tri.wav"))
 
     val client = SipClient(
         "192.168.50.1", 5062,
@@ -13,7 +13,6 @@ fun main() {
 
     client.startCall()
     println("INVITE sent")
-
     while (true) {
         if (client.isAudioFinished()) {
             client.endCall()
@@ -51,8 +50,11 @@ fun main() {
                 }
 
                 in 200..299 -> {
+                    if (!client.confirmCall(response)) {
+                        continue
+                    }
+
                     println("Call accepted!")
-                    client.confirmCall(response)
                     kotlin.concurrent.thread {
                         sleep(2000)
                         client.playAudio(samples)

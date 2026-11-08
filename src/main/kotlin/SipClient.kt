@@ -143,14 +143,14 @@ class SipClient(
 
     }
 
-    fun confirmCall(response: SipMessage) {
+    fun confirmCall(response: SipMessage) : Boolean {
         fun header(message: SipMessage, name: String): String =
             message.headers.first { it.first.equals(name, true) }.second
 
         val invite = checkNotNull(currentInvite)
         if (header(invite, "Call-ID") != header(response, "Call-ID")) {
             println("Ignoring INVITE response from another call")
-            return
+            return false;
         }
         val inviteCseq = header(invite, "CSeq").trim().split(Regex("[ \\t]+"))
         val responseCseq = header(response, "CSeq").trim().split(Regex("[ \\t]+"))
@@ -164,7 +164,9 @@ class SipClient(
             rtpAddress = Sdp.parseAnswer(response.body)
             println("RTP destination: $rtpAddress")
             state = CallState.CONNECTED
+            return true
         }
+        return false
     }
 
     fun handleInviteFailure(response: SipMessage) {
