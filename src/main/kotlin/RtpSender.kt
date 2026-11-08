@@ -6,7 +6,7 @@ import java.nio.ByteOrder
 import java.nio.channels.DatagramChannel
 import kotlin.random.Random
 
-class RtpSender {
+object RtpSender {
     private val packet = ByteBuffer.allocate(172).order(ByteOrder.BIG_ENDIAN)
     private var sequence = Random.nextInt(65536)
     private var timestamp = Random.nextInt()

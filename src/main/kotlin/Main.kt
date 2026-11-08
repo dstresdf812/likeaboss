@@ -1,7 +1,11 @@
-
 package com.dstresdf
 
+import java.io.File
+import java.lang.Thread.sleep
+
 fun main() {
+    val samples = Audio.readWav(File("audio_sqwoz.wav"))
+
     val client = SipClient(
         "192.168.50.1", 5062,
         "192.168.50.2", 5060
@@ -10,15 +14,16 @@ fun main() {
     client.startCall()
     println("INVITE sent")
 
-    val start = System.currentTimeMillis()
-
-    while (System.currentTimeMillis() - start < 10_000) {
+    while (true) {
+        if (client.isAudioFinished()) {
+            client.endCall()
+        }
         val response = client.receiveResponse(500) ?: continue
 
         println("Received: ${response.startLine}")
         if (response.startLine.startsWith("BYE ")) {
             client.replyToBye(response)
-            println("Call ended")
+
             continue
         }
         if (!response.startLine.startsWith("SIP/2.0 ")) {
@@ -48,6 +53,11 @@ fun main() {
                 in 200..299 -> {
                     println("Call accepted!")
                     client.confirmCall(response)
+                    kotlin.concurrent.thread {
+                        sleep(2000)
+                        client.playAudio(samples)
+                    }
+
                     println("SDP телефона:\n${response.body}")
                 }
 
@@ -60,5 +70,4 @@ fun main() {
         }
     }
 
-    println("Done")
 }

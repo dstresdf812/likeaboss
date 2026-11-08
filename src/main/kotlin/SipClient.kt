@@ -25,6 +25,8 @@ class SipClient(
     private var currentBye: SipMessage? = null
     private var callProgressReceived = false
     private var rtpAddress: InetSocketAddress? = null
+    private var audioThread: Thread? = null
+
     enum class CallState {
         IDLE, CALLING, CONNECTED, ENDING, ENDED
     }
@@ -204,21 +206,42 @@ class SipClient(
         check(state == CallState.CONNECTED) {
             "Call is not connected"
         }
+        audioThread?.interrupt()
         val bye = createBye(checkNotNull(currentAck))
         currentBye = bye
         sendMessage(bye)
         state = CallState.ENDING
     }
 
+
     fun replyToBye(request: SipMessage) {
-        val startLine = "SIP/2.0 200 OK"
+        val requestCallId = request.headers.first {
+            it.first.equals("Call-ID", true)
+        }.second
+
+        val inviteCallId = checkNotNull(currentInvite).headers.first {
+            it.first.equals("Call-ID", true)
+        }.second
+
+        val sameCall = requestCallId == inviteCallId
+        println("BYE Call-ID: $requestCallId; current: $inviteCallId")
+
+        val startLine = if (sameCall) {
+            "SIP/2.0 200 OK"
+        } else {
+            "SIP/2.0 481 Call/Transaction Does Not Exist"
+        }
         val names = listOf("Via", "From", "To", "Call-ID", "CSeq")
         val headers = request.headers.filter { header ->
             names.any { it.equals(header.first, true) }
         }
         val response = SipMessage(startLine, headers)
         sendMessage(response)
-        state = CallState.ENDED
+        if (sameCall) {
+            audioThread?.interrupt()
+            state = CallState.ENDED
+            println("Call ended")
+        }
     }
 
     private fun createBye(ack: SipMessage): SipMessage {
@@ -280,4 +303,25 @@ class SipClient(
 
         return SipMessage("ACK $uri SIP/2.0", headers)
     }
+
+    fun playAudio(samples: ShortArray) {
+        if (state != CallState.CONNECTED || audioThread != null) {
+            return
+        }
+        val address = checkNotNull(rtpAddress)
+        audioThread = kotlin.concurrent.thread() {
+            try {
+                RtpSender.send(samples, localHost, address)
+            } catch (_: InterruptedException) {
+                println("Audio stopped")
+            } catch (e: Exception) {
+                if (!Thread.currentThread().isInterrupted) {
+                    e.printStackTrace()
+                }
+            }
+        }
+    }
+
+    fun isAudioFinished(): Boolean =
+        state == CallState.CONNECTED && audioThread?.isAlive == false
 }
