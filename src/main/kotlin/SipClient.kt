@@ -23,6 +23,8 @@ class SipClient(
     private var currentInvite: SipMessage? = null
     private var currentAck: SipMessage? = null
     private var currentBye: SipMessage? = null
+    private var currentCancel: SipMessage? = null
+
     private var callProgressReceived = false
     private var rtpAddress: InetSocketAddress? = null
     private var audioThread: Thread? = null
@@ -123,12 +125,18 @@ class SipClient(
     }
 
     fun cancelCall() {
-        check(state == CallState.CALLING && callProgressReceived) {
-            "Call cannot be cancelled now"
+        if (state != CallState.CALLING ||
+            !callProgressReceived ||
+            currentCancel != null
+        ) {
+            return
         }
+
         val invite = checkNotNull(currentInvite)
         val cancel = createCancel(invite)
+        currentCancel = cancel
         sendMessage(cancel)
+        println("CANCEL sent")
     }
 
     fun receiveResponse(timeoutMs: Long) : SipMessage? {
@@ -355,4 +363,18 @@ class SipClient(
 
     fun isAudioFinished(): Boolean =
         state == CallState.CONNECTED && audioThread?.isAlive == false
+
+    fun isConnected(): Boolean =
+        state == CallState.CONNECTED
+
+    fun isCallEnded(): Boolean =
+        state == CallState.ENDED
+
+    fun close() {
+        audioThread?.interrupt()
+        audioThread?.join()
+        channel.close()
+        selector.close()
+    }
 }
+
