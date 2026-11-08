@@ -3,9 +3,10 @@ package com.dstresdf
 import java.io.File
 import java.lang.Thread.sleep
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 
-fun main() {
-
+fun main(args: Array<String>) {
     val stopRequested = AtomicBoolean(false)
     val mainThread = Thread.currentThread()
 
@@ -13,19 +14,62 @@ fun main() {
         stopRequested.set(true)
         mainThread.join(5000)
     })
+
+    if (args.firstOrNull() == "agent") {
+        val messages = LinkedBlockingQueue<String>()
+        startAgentServer(messages)
+
+        while (!stopRequested.get()) {
+            val text = messages.poll(500, TimeUnit.MILLISECONDS)
+                ?: continue
+
+            try {
+                notifyByPhone(text, stopRequested)
+            } catch (e: Exception) {
+                System.err.println("Notification failed: ${e.message}")
+            }
+        }
+
+        return
+    }
+
+    if (args.firstOrNull() == "music") {
+        val path = args.getOrNull(1)
+        if (path == null) {
+            println("Specify audio file: music <path>")
+            return
+        }
+
+        val audioFile = File(path)
+        if (!audioFile.isFile) {
+            println("Audio file not found: $path")
+            return
+        }
+
+        playByPhone(audioFile, stopRequested)
+        return
+    }
+
+    println("Usage: agent | music <audio-file>")
+}
+
+fun notifyByPhone(text: String, stopRequested: AtomicBoolean) {
     println("Generating speech...")
 
-    val speech = VoiceStudio.generate("Привет! Задача выполнена. Проверка голоса. ")
+    val speech = VoiceStudio.generate(text)
     val speechFile = File("/private/tmp/likeaboss-kotlin.wav")
     speechFile.writeBytes(speech)
 
     println("Speech saved: ${speechFile.absolutePath}")
-    val phoneFile = File("/private/tmp/likeaboss-kotlin-phone.wav")
+    playByPhone(speechFile, stopRequested)
+}
 
+fun playByPhone(audioFile: File, stopRequested: AtomicBoolean) {
+    val phoneFile = File("/private/tmp/likeaboss-kotlin-phone.wav")
     val exitCode = ProcessBuilder(
         "/opt/homebrew/bin/ffmpeg",
         "-y",
-        "-i", speechFile.absolutePath,
+        "-i", audioFile.absolutePath,
         "-ac", "1",
         "-ar", "8000",
         "-c:a", "pcm_s16le",
@@ -40,7 +84,9 @@ fun main() {
     }
 
     val samples = Audio.readWav(phoneFile)
-
+    if (stopRequested.get()) {
+        return
+    }
     val client = SipClient(
         "192.168.50.1", 5062,
         "192.168.50.2", 5060
@@ -51,6 +97,10 @@ fun main() {
         println("INVITE sent")
         var stopDeadline = 0L
         while (true) {
+            if (client.isCallEnded()) {
+                break
+            }
+
             if (stopRequested.get()) {
                 if (stopDeadline == 0L) {
                     stopDeadline = System.nanoTime() + 3_000_000_000L
@@ -130,5 +180,4 @@ fun main() {
     } finally {
         client.close()
     }
-
 }

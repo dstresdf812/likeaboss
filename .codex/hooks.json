@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/bin/curl --fail --silent --show-error --max-time 3 --output /dev/null -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:8085/codex",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}
