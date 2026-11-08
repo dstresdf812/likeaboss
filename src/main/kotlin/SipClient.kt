@@ -97,8 +97,29 @@ class SipClient(
         state = CallState.CALLING
     }
 
-    fun handleCallProgress() {
+    fun handleCallProgress(response: SipMessage): Boolean {
+        if (state != CallState.CALLING) {
+            return false
+        }
+
+        fun header(message: SipMessage, name: String): String =
+            message.headers.first { it.first.equals(name, true) }.second
+
+        val invite = checkNotNull(currentInvite)
+        if (header(invite, "Call-ID") != header(response, "Call-ID")) {
+            println("Ignoring call progress from another call")
+            return false
+        }
+
+        val inviteCseq = header(invite, "CSeq").trim().split(Regex("[ \\t]+"))
+        val responseCseq = header(response, "CSeq").trim().split(Regex("[ \\t]+"))
+        if (inviteCseq != responseCseq) {
+            println("Ignoring call progress with different CSeq")
+            return false
+        }
+
         callProgressReceived = true
+        return true
     }
 
     fun cancelCall() {
@@ -154,8 +175,9 @@ class SipClient(
         }
         val inviteCseq = header(invite, "CSeq").trim().split(Regex("[ \\t]+"))
         val responseCseq = header(response, "CSeq").trim().split(Regex("[ \\t]+"))
-        require(inviteCseq == responseCseq) {
-            "CSeq mismatch"
+        if (inviteCseq != responseCseq) {
+            println("Ignoring INVITE response with different CSeq")
+            return false
         }
 
         if (currentAck == null) currentAck = createAckFor2xx(invite, response)
@@ -169,40 +191,46 @@ class SipClient(
         return false
     }
 
-    fun handleInviteFailure(response: SipMessage) {
+    fun handleInviteFailure(response: SipMessage) : Boolean {
         fun header(message: SipMessage, name: String): String =
             message.headers.first { it.first.equals(name, true) }.second
 
         val invite = checkNotNull(currentInvite)
-        require(header(invite, "Call-ID") == header(response, "Call-ID")) {
-            "Call-ID mismatch"
+        if (header(invite, "Call-ID") != header(response, "Call-ID")) {
+            println("Ignoring INVITE failure from another call")
+            return false
         }
         val inviteCseq = header(invite, "CSeq").trim().split(Regex("[ \\t]+"))
         val responseCseq = header(response, "CSeq").trim().split(Regex("[ \\t]+"))
-        require(inviteCseq == responseCseq) {
-            "CSeq mismatch"
+        if (inviteCseq != responseCseq) {
+            println("Ignoring INVITE failure with different CSeq")
+            return false
         }
 
         val ack = createAckForNon2xx(invite, response)
         sendMessage(ack)
         state = CallState.ENDED
+        return true
     }
 
-    fun confirmBye(response: SipMessage) {
+    fun confirmBye(response: SipMessage) : Boolean {
         fun header(message: SipMessage, name: String): String =
             message.headers.first { it.first.equals(name, true) }.second
 
-        val bye = checkNotNull(currentBye)
-        require(header(bye, "Call-ID") == header(response, "Call-ID")) {
-            "Call-ID mismatch"
+        val bye = currentBye ?: return false
+        if (header(bye, "Call-ID") != header(response, "Call-ID")) {
+            println("Ignoring BYE response from another call")
+            return false
         }
         val byeCseq = header(bye, "CSeq").trim().split(Regex("[ \\t]+"))
         val responseCseq = header(response, "CSeq").trim().split(Regex("[ \\t]+"))
-        require(byeCseq == responseCseq) {
-            "CSeq mismatch"
+        if (byeCseq != responseCseq) {
+            println("Ignoring BYE response with different CSeq")
+            return false
         }
 
         state = CallState.ENDED
+        return true
     }
 
     fun endCall() {

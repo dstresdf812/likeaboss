@@ -37,16 +37,18 @@ fun main() {
         }?.second ?: continue
 
         if (cseq.endsWith(" BYE") && code in 200..299) {
-            client.confirmBye(response)
-            println("Call ended")
+            if (client.confirmBye(response)) {
+                println("Call ended")
+            }
             continue
         }
 
         if (cseq.endsWith("INVITE", ignoreCase = true)) {
             when (code) {
                 in 100..199 -> {
-                    client.handleCallProgress()
-                    println("Call in progress")
+                    if (client.handleCallProgress(response)) {
+                        println("Call in progress")
+                    }
                 }
 
                 in 200..299 -> {
@@ -64,8 +66,9 @@ fun main() {
                 }
 
                 in 300..699 -> {
-                    client.handleInviteFailure(response)
-                    println("Call failed: $code")
+                    if (client.handleInviteFailure(response)) {
+                        println("Call failed: $code")
+                    }
                     continue
                 }
             }
