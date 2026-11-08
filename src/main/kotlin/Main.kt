@@ -13,8 +13,33 @@ fun main() {
         stopRequested.set(true)
         mainThread.join(5000)
     })
+    println("Generating speech...")
 
-    val samples = Audio.readWav(File("reka.wav"))
+    val speech = VoiceStudio.generate("Привет! Задача выполнена. Проверка голоса. ")
+    val speechFile = File("/private/tmp/likeaboss-kotlin.wav")
+    speechFile.writeBytes(speech)
+
+    println("Speech saved: ${speechFile.absolutePath}")
+    val phoneFile = File("/private/tmp/likeaboss-kotlin-phone.wav")
+
+    val exitCode = ProcessBuilder(
+        "/opt/homebrew/bin/ffmpeg",
+        "-y",
+        "-i", speechFile.absolutePath,
+        "-ac", "1",
+        "-ar", "8000",
+        "-c:a", "pcm_s16le",
+        phoneFile.absolutePath
+    )
+        .inheritIO()
+        .start()
+        .waitFor()
+
+    check(exitCode == 0) {
+        "FFmpeg conversion failed"
+    }
+
+    val samples = Audio.readWav(phoneFile)
 
     val client = SipClient(
         "192.168.50.1", 5062,
