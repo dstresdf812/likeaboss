@@ -38,7 +38,8 @@ object RtpSender {
         samples: ShortArray,
         localHost: String,
         destination: InetSocketAddress,
-        statsEnabled: Boolean
+        statsEnabled: Boolean,
+        stressEnabled: Boolean
     ) {
         DatagramChannel
             .open()
@@ -47,6 +48,7 @@ object RtpSender {
                 val packetCount = (samples.size + 159) / 160
                 val stats = if (statsEnabled) RtpStats(packetCount) else null
                 val gcMonitor = if (statsEnabled) GcMonitor() else null
+                val loadThread = if (stressEnabled) MemoryLoad.start() else null
                 var offset = 0
                 var nextSend = System.nanoTime()
                 try {
@@ -66,6 +68,7 @@ object RtpSender {
                         }
                     }
                 } finally {
+                    loadThread?.interrupt()
                     gcMonitor?.printSummary()
                     stats?.printSummary()
                     stats?.saveCsv("rtp_stats_${System.currentTimeMillis()}.csv")
