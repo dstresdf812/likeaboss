@@ -5,14 +5,22 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.channels.DatagramChannel
 import kotlin.random.Random
+import java.lang.management.ManagementFactory
+import com.sun.management.ThreadMXBean
 
 object RtpSender {
-    private val packet = ByteBuffer.allocate(172).order(ByteOrder.BIG_ENDIAN)
+    private val reusablePacket = ByteBuffer.allocate(172).order(ByteOrder.BIG_ENDIAN)
     private var sequence = Random.nextInt(65536)
     private var timestamp = Random.nextInt()
     private val ssrc = Random.nextInt()
 
-    fun createPacket(samples: ShortArray, offset: Int): ByteBuffer {
+    fun createPacket(samples: ShortArray, offset: Int, allocate: Boolean): ByteBuffer {
+        val packet = if (allocate) {
+            ByteBuffer.allocate(172).order(ByteOrder.BIG_ENDIAN)
+        } else {
+            reusablePacket
+        }
+
         packet.clear()
         packet.put(0x80.toByte()) // RTP version 2
         packet.put(if (offset == 0) 0x80.toByte() else 0.toByte()) // Marker + PT=0
@@ -39,7 +47,8 @@ object RtpSender {
         localHost: String,
         destination: InetSocketAddress,
         statsEnabled: Boolean,
-        stressEnabled: Boolean
+        stressEnabled: Boolean,
+        allocate: Boolean
     ) {
         DatagramChannel
             .open()
@@ -49,11 +58,16 @@ object RtpSender {
                 val stats = if (statsEnabled) RtpStats(packetCount) else null
                 val gcMonitor = if (statsEnabled) GcMonitor() else null
                 val loadThread = if (stressEnabled) MemoryLoad.start() else null
+                val threadBean = if (statsEnabled) {
+                    ManagementFactory.getPlatformMXBean(ThreadMXBean::class.java)
+                } else null
+
+                val allocatedBefore = threadBean?.currentThreadAllocatedBytes ?: 0L
                 var offset = 0
                 var nextSend = System.nanoTime()
                 try {
                     while (offset < samples.size && !Thread.currentThread().isInterrupted) {
-                        val packet = createPacket(samples, offset)
+                        val packet = createPacket(samples, offset, allocate)
                         val actualTime = if (statsEnabled) System.nanoTime() else 0L
 
                         channel.send(packet, destination)
@@ -68,6 +82,17 @@ object RtpSender {
                         }
                     }
                 } finally {
+                    val allocatedAfter = threadBean?.currentThreadAllocatedBytes ?: 0L
+                    val allocatedBytes = allocatedAfter - allocatedBefore
+
+                    if (statsEnabled && offset > 0) {
+                        println("========== MEMORY STATISTICS ==========")
+                        println("Allocated bytes: $allocatedBytes")
+                        println("Allocated KB: ${allocatedBytes / 1024.0}")
+                        println("Bytes per packet: ${allocatedBytes.toDouble() / (offset / 160)}")
+                        println("=======================================")
+                    }
+
                     loadThread?.interrupt()
                     gcMonitor?.printSummary()
                     stats?.printSummary()

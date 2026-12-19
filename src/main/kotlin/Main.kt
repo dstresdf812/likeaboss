@@ -11,6 +11,7 @@ fun main(args: Array<String>) {
     val mainThread = Thread.currentThread()
     val statsEnabled = "--stats" in args
     val stressEnabled = "--stress" in args
+    val allocate = "--allocate" in args
     Runtime.getRuntime().addShutdownHook(Thread {
         stopRequested.set(true)
         mainThread.join(5000)
@@ -25,7 +26,7 @@ fun main(args: Array<String>) {
                 ?: continue
 
             try {
-                notifyByPhone(text, stopRequested, statsEnabled, stressEnabled)
+                notifyByPhone(text, stopRequested, statsEnabled, stressEnabled, allocate)
             } catch (e: Exception) {
                 System.err.println("Notification failed: ${e.message}")
             }
@@ -47,14 +48,14 @@ fun main(args: Array<String>) {
             return
         }
 
-        playByPhone(audioFile, stopRequested, statsEnabled,stressEnabled)
+        playByPhone(audioFile, stopRequested, statsEnabled,stressEnabled, allocate)
         return
     }
 
-    println("Usage: agent [--stats] [--stress] | music <audio-file> [--stats] [--stress]")
+    println("Usage: agent [--stats] [--stress] [--allocate] | music <audio-file> [--stats] [--stress] [--allocate]")
 }
 
-fun notifyByPhone(text: String, stopRequested: AtomicBoolean, statsEnabled: Boolean, stressEnabled: Boolean) {
+fun notifyByPhone(text: String, stopRequested: AtomicBoolean, statsEnabled: Boolean, stressEnabled: Boolean, allocate: Boolean) {
     println("Generating speech...")
 
     val speech = VoiceStudio.generate(text)
@@ -62,10 +63,10 @@ fun notifyByPhone(text: String, stopRequested: AtomicBoolean, statsEnabled: Bool
     speechFile.writeBytes(speech)
 
     println("Speech saved: ${speechFile.absolutePath}")
-    playByPhone(speechFile, stopRequested, statsEnabled, stressEnabled)
+    playByPhone(speechFile, stopRequested, statsEnabled, stressEnabled, allocate)
 }
 
-fun playByPhone(audioFile: File, stopRequested: AtomicBoolean, statsEnabled: Boolean, stressEnabled: Boolean) {
+fun playByPhone(audioFile: File, stopRequested: AtomicBoolean, statsEnabled: Boolean, stressEnabled: Boolean, allocate: Boolean) {
     val phoneFile = File("/private/tmp/likeaboss-kotlin-phone.wav")
     val exitCode = ProcessBuilder(
         "/opt/homebrew/bin/ffmpeg",
@@ -171,7 +172,7 @@ fun playByPhone(audioFile: File, stopRequested: AtomicBoolean, statsEnabled: Boo
                         println("Call accepted!")
                         kotlin.concurrent.thread {
                             sleep(2000)
-                            client.playAudio(samples, statsEnabled, stressEnabled)
+                            client.playAudio(samples, statsEnabled, stressEnabled, allocate)
                         }
 
                         println("SDP телефона:\n${response.body}")
