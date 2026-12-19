@@ -43,11 +43,17 @@ object RtpSender {
             .open()
             .bind(InetSocketAddress(localHost, 4000))
             .use({ channel ->
+                val packetCount = (samples.size + 159) / 160
+                val stats = RtpStats(packetCount)
                 var offset = 0
                 var nextSend = System.nanoTime()
                 while (offset < samples.size && !Thread.currentThread().isInterrupted) {
                     val packet = createPacket(samples, offset)
+                    val actualTime = System.nanoTime()
+
                     channel.send(packet, destination)
+                    stats.record(nextSend, actualTime)
+
                     offset += 160
 
                     nextSend += 20_000_000
@@ -56,6 +62,8 @@ object RtpSender {
                         Thread.sleep(sleepTime / 1_000_000, (sleepTime % 1_000_000).toInt())
                     }
                 }
+                stats.printSummary()
+                stats.saveCsv("rtp_stats_${System.currentTimeMillis()}.csv")
             })
     }
 }
