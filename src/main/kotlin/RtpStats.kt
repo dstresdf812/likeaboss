@@ -3,11 +3,14 @@ package com.dstresdf
 import kotlin.math.abs
 import kotlin.math.ceil
 import java.io.File
+import java.lang.management.ManagementFactory
 
 class RtpStats(packetCount: Int) {
     private val plannedTimes = LongArray(packetCount)
     private val actualTimes = LongArray(packetCount)
     private var count = 0
+    private val runtime = ManagementFactory.getRuntimeMXBean()
+    private val jvmStartNanos = System.nanoTime() - runtime.uptime * 1_000_000L
 
     fun record(plannedTime: Long, actualTime: Long) {
         plannedTimes[count] = plannedTime
@@ -63,7 +66,7 @@ class RtpStats(packetCount: Int) {
         if (count == 0) return
 
         File(path).bufferedWriter().use { writer ->
-            writer.write("packet,planned_ms,actual_ms,deviation_ms,interval_ms,jitter_ms\n")
+            writer.write("packet,planned_ms,actual_ms,deviation_ms,interval_ms,jitter_ms,jvm_ms\n")
 
             val start = plannedTimes[0]
 
@@ -73,9 +76,9 @@ class RtpStats(packetCount: Int) {
                 val deviation = deviationMs(i)
                 val interval = if (i > 0) intervalMs(i) else null
                 val jitter = interval?.let { abs(it - 20.0) }
-
+                val jvmMs = (actualTimes[i] - jvmStartNanos) / 1_000_000.0
                 writer.write(
-                    "$i,$planned,$actual,$deviation,${interval ?: ""},${jitter ?: ""}\n"
+                    "$i,$planned,$actual,$deviation,${interval ?: ""},${jitter ?: ""},$jvmMs\n"
                 )
             }
         }

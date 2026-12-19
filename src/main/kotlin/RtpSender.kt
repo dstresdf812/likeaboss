@@ -46,6 +46,7 @@ object RtpSender {
             .use({ channel ->
                 val packetCount = (samples.size + 159) / 160
                 val stats = if (statsEnabled) RtpStats(packetCount) else null
+                val gcMonitor = if (statsEnabled) GcMonitor() else null
                 var offset = 0
                 var nextSend = System.nanoTime()
                 try {
@@ -65,6 +66,7 @@ object RtpSender {
                         }
                     }
                 } finally {
+                    gcMonitor?.printSummary()
                     stats?.printSummary()
                     stats?.saveCsv("rtp_stats_${System.currentTimeMillis()}.csv")
                 }

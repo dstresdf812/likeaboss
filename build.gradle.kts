@@ -28,3 +28,13 @@ tasks.test {
 application {
     mainClass = "com.dstresdf.MainKt"
 }
+
+tasks.named<JavaExec>("run") {
+    doFirst {
+        if (args?.contains("--stats") == true) {
+            jvmArgs(
+                "-Xlog:gc*:file=gc_%t.log:uptimemillis,level,tags"
+            )
+        }
+    }
+}
