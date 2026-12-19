@@ -449,14 +449,14 @@ class SipClient(
         return SipMessage("ACK $uri SIP/2.0", headers)
     }
 
-    fun playAudio(samples: ShortArray) {
+    fun playAudio(samples: ShortArray, statsEnabled: Boolean) {
         if (state != CallState.CONNECTED || audioThread != null) {
             return
         }
         val address = checkNotNull(rtpAddress)
         audioThread = kotlin.concurrent.thread() {
             try {
-                RtpSender.send(samples, localHost, address)
+                RtpSender.send(samples, localHost, address, statsEnabled)
             } catch (_: InterruptedException) {
                 println("Audio stopped")
             } catch (e: Exception) {

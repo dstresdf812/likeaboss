@@ -37,23 +37,24 @@ object RtpSender {
     fun send(
         samples: ShortArray,
         localHost: String,
-        destination: InetSocketAddress
+        destination: InetSocketAddress,
+        statsEnabled: Boolean
     ) {
         DatagramChannel
             .open()
             .bind(InetSocketAddress(localHost, 4000))
             .use({ channel ->
                 val packetCount = (samples.size + 159) / 160
-                val stats = RtpStats(packetCount)
+                val stats = if (statsEnabled) RtpStats(packetCount) else null
                 var offset = 0
                 var nextSend = System.nanoTime()
                 try {
                     while (offset < samples.size && !Thread.currentThread().isInterrupted) {
                         val packet = createPacket(samples, offset)
-                        val actualTime = System.nanoTime()
+                        val actualTime = if (statsEnabled) System.nanoTime() else 0L
 
                         channel.send(packet, destination)
-                        stats.record(nextSend, actualTime)
+                        stats?.record(nextSend, actualTime)
 
                         offset += 160
 
@@ -64,8 +65,8 @@ object RtpSender {
                         }
                     }
                 } finally {
-                    stats.printSummary()
-                    stats.saveCsv("rtp_stats_${System.currentTimeMillis()}.csv")
+                    stats?.printSummary()
+                    stats?.saveCsv("rtp_stats_${System.currentTimeMillis()}.csv")
                 }
             })
     }

@@ -9,7 +9,7 @@ import java.util.concurrent.TimeUnit
 fun main(args: Array<String>) {
     val stopRequested = AtomicBoolean(false)
     val mainThread = Thread.currentThread()
-
+    val statsEnabled = "--stats" in args
     Runtime.getRuntime().addShutdownHook(Thread {
         stopRequested.set(true)
         mainThread.join(5000)
@@ -24,7 +24,7 @@ fun main(args: Array<String>) {
                 ?: continue
 
             try {
-                notifyByPhone(text, stopRequested)
+                notifyByPhone(text, stopRequested, statsEnabled)
             } catch (e: Exception) {
                 System.err.println("Notification failed: ${e.message}")
             }
@@ -46,14 +46,14 @@ fun main(args: Array<String>) {
             return
         }
 
-        playByPhone(audioFile, stopRequested)
+        playByPhone(audioFile, stopRequested, statsEnabled)
         return
     }
 
-    println("Usage: agent | music <audio-file>")
+    println("Usage: agent [--stats] | music <audio-file> [--stats]")
 }
 
-fun notifyByPhone(text: String, stopRequested: AtomicBoolean) {
+fun notifyByPhone(text: String, stopRequested: AtomicBoolean, statsEnabled: Boolean) {
     println("Generating speech...")
 
     val speech = VoiceStudio.generate(text)
@@ -61,10 +61,10 @@ fun notifyByPhone(text: String, stopRequested: AtomicBoolean) {
     speechFile.writeBytes(speech)
 
     println("Speech saved: ${speechFile.absolutePath}")
-    playByPhone(speechFile, stopRequested)
+    playByPhone(speechFile, stopRequested, statsEnabled)
 }
 
-fun playByPhone(audioFile: File, stopRequested: AtomicBoolean) {
+fun playByPhone(audioFile: File, stopRequested: AtomicBoolean, statsEnabled: Boolean) {
     val phoneFile = File("/private/tmp/likeaboss-kotlin-phone.wav")
     val exitCode = ProcessBuilder(
         "/opt/homebrew/bin/ffmpeg",
@@ -170,7 +170,7 @@ fun playByPhone(audioFile: File, stopRequested: AtomicBoolean) {
                         println("Call accepted!")
                         kotlin.concurrent.thread {
                             sleep(2000)
-                            client.playAudio(samples)
+                            client.playAudio(samples, statsEnabled)
                         }
 
                         println("SDP телефона:\n${response.body}")
