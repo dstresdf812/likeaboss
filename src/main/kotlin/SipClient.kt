@@ -26,12 +26,17 @@ class SipClient(
     private var currentCancel: SipMessage? = null
 
     private var callProgressReceived = false
+    private var cancelConfirmed = false
     private var rtpAddress: InetSocketAddress? = null
     private var audioThread: Thread? = null
 
     private var inviteStartedAt = 0L
     private var nextInviteRetryAt = 0L
     private var inviteRetryInterval = 500_000_000L
+    private var ringingStartedAt = 0L
+    private var requestStartedAt = 0L
+    private var nextRequestRetryAt = 0L
+    private var requestRetryInterval = 500_000_000L
 
     enum class CallState {
         IDLE, CALLING, CONNECTED, ENDING, ENDED
@@ -117,6 +122,10 @@ class SipClient(
             return false
         }
 
+        if (response.startLine.startsWith("SIP/2.0 180 ") && ringingStartedAt == 0L) {
+            ringingStartedAt = System.nanoTime()
+        }
+
         callProgressReceived = true
         return true
     }
@@ -133,6 +142,7 @@ class SipClient(
         val cancel = createCancel(invite)
         currentCancel = cancel
         sendMessage(cancel)
+        startRequestTimer()
         println("CANCEL sent")
     }
 
@@ -238,6 +248,27 @@ class SipClient(
         return true
     }
 
+    fun confirmCancel(response: SipMessage): Boolean {
+        fun header(message: SipMessage, name: String): String? =
+            message.headers.firstOrNull { it.first.equals(name, true) }?.second
+
+        val cancel = currentCancel ?: return false
+
+        if (header(cancel, "Call-ID") != header(response, "Call-ID")) {
+            return false
+        }
+
+        val cancelCseq = header(cancel, "CSeq")?.trim()?.split(Regex("[ \\t]+"))
+        val responseCseq = header(response, "CSeq")?.trim()?.split(Regex("[ \\t]+"))
+
+        if (cancelCseq != responseCseq) {
+            return false
+        }
+
+        cancelConfirmed = true
+        return true
+    }
+
     fun endCall() {
         check(state == CallState.CONNECTED) {
             "Call is not connected"
@@ -246,15 +277,44 @@ class SipClient(
         val bye = createBye(checkNotNull(currentAck))
         currentBye = bye
         sendMessage(bye)
+        startRequestTimer()
         state = CallState.ENDING
     }
 
     fun processTimers() {
-        if (state != CallState.CALLING || callProgressReceived) {
+        val now = System.nanoTime()
+
+        if (state == CallState.ENDING) {
+            processRequestTimer(checkNotNull(currentBye), now)
             return
         }
 
-        val now = System.nanoTime()
+        if (state != CallState.CALLING) {
+            return
+        }
+
+        if (currentCancel != null) {
+            if (!cancelConfirmed) {
+                processRequestTimer(checkNotNull(currentCancel), now)
+            } else if (now - requestStartedAt >= 32_000_000_000L) {
+                println("Waiting for INVITE final response timeout")
+                state = CallState.ENDED
+            }
+            return
+        }
+
+        if (callProgressReceived) {
+            if (ringingStartedAt == 0L && now - inviteStartedAt >= 60_000_000_000L && currentCancel == null) {
+                println("Call progress timeout")
+                cancelCall()
+                return
+            }
+            if (ringingStartedAt != 0L && now - ringingStartedAt >= 60_000_000_000L && currentCancel == null) {
+                println("Ringing timeout")
+                cancelCall()
+            }
+            return
+        }
 
         if (now - inviteStartedAt >= 32_000_000_000L) {
             println("INVITE timeout")
@@ -270,6 +330,32 @@ class SipClient(
 
             inviteRetryInterval *= 2
             nextInviteRetryAt = now + inviteRetryInterval
+        }
+    }
+
+    private fun startRequestTimer() {
+        requestStartedAt = System.nanoTime()
+        requestRetryInterval = 500_000_000L
+        nextRequestRetryAt = requestStartedAt + requestRetryInterval
+    }
+
+    private fun processRequestTimer(request: SipMessage, now: Long) {
+        if (now - requestStartedAt >= 32_000_000_000L) {
+            println("Request timeout")
+            state = CallState.ENDED
+            return
+        }
+
+        if (now >= nextRequestRetryAt) {
+            sendMessage(request)
+            println("${request.startLine} resent")
+
+            requestRetryInterval = minOf(
+                requestRetryInterval * 2,
+                4_000_000_000L
+            )
+
+            nextRequestRetryAt = now + requestRetryInterval
         }
     }
 

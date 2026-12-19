@@ -140,6 +140,13 @@ fun playByPhone(audioFile: File, stopRequested: AtomicBoolean) {
                 it.first.equals("CSeq", true)
             }?.second ?: continue
 
+            if (cseq.endsWith(" CANCEL") && code in 200..299) {
+                if (client.confirmCancel(response)) {
+                    println("CANCEL confirmed")
+                }
+                continue
+            }
+
             if (cseq.endsWith(" BYE") && code in 200..299) {
                 if (client.confirmBye(response)) {
                     println("Call ended")
