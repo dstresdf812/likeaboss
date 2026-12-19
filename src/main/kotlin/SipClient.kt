@@ -12,6 +12,7 @@ class SipClient(
         private val localPort: Int,
         private val remoteHost: String,
         private val remotePort: Int,
+        private val timerClock: () -> Long = System::nanoTime,
 ) {
     private val selector = Selector.open()
     private val channel = DatagramChannel.open().apply {
@@ -96,7 +97,7 @@ class SipClient(
         val invite = createInvite()
         currentInvite = invite
         sendMessage(invite)
-        inviteStartedAt = System.nanoTime()
+        inviteStartedAt = timerClock()
         nextInviteRetryAt = inviteStartedAt + inviteRetryInterval
         state = CallState.CALLING
     }
@@ -123,7 +124,7 @@ class SipClient(
         }
 
         if (response.startLine.startsWith("SIP/2.0 180 ") && ringingStartedAt == 0L) {
-            ringingStartedAt = System.nanoTime()
+            ringingStartedAt = timerClock()
         }
 
         callProgressReceived = true
@@ -282,7 +283,7 @@ class SipClient(
     }
 
     fun processTimers() {
-        val now = System.nanoTime()
+        val now = timerClock()
 
         if (state == CallState.ENDING) {
             processRequestTimer(checkNotNull(currentBye), now)
@@ -334,7 +335,7 @@ class SipClient(
     }
 
     private fun startRequestTimer() {
-        requestStartedAt = System.nanoTime()
+        requestStartedAt = timerClock()
         requestRetryInterval = 500_000_000L
         nextRequestRetryAt = requestStartedAt + requestRetryInterval
     }
