@@ -97,6 +97,7 @@ fun playByPhone(audioFile: File, stopRequested: AtomicBoolean) {
         println("INVITE sent")
         var stopDeadline = 0L
         while (true) {
+            client.processTimers()
             if (client.isCallEnded()) {
                 break
             }
@@ -120,7 +121,7 @@ fun playByPhone(audioFile: File, stopRequested: AtomicBoolean) {
             if (client.isAudioFinished()) {
                 client.endCall()
             }
-            val response = client.receiveResponse(500) ?: continue
+            val response = client.receiveResponse(50) ?: continue
 
             println("Received: ${response.startLine}")
             if (response.startLine.startsWith("BYE ")) {

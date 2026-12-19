@@ -29,6 +29,10 @@ class SipClient(
     private var rtpAddress: InetSocketAddress? = null
     private var audioThread: Thread? = null
 
+    private var inviteStartedAt = 0L
+    private var nextInviteRetryAt = 0L
+    private var inviteRetryInterval = 500_000_000L
+
     enum class CallState {
         IDLE, CALLING, CONNECTED, ENDING, ENDED
     }
@@ -41,15 +45,6 @@ class SipClient(
         val remoteAddress = java.net.InetSocketAddress(remoteHost, remotePort)
         channel.send(java.nio.ByteBuffer.wrap(data), remoteAddress)
     }
-
-//    fun receiveMessage() : ByteArray {
-//        val buffer = ByteBuffer.allocate(4096);
-//        channel.receive(buffer)
-//        buffer.flip()
-//        val arr = ByteArray(buffer.remaining())
-//        buffer.get(arr)
-//        return arr
-//    }
 
     fun createInvite(): SipMessage {
         val sessionId = kotlin.random.Random.nextLong(1, Long.MAX_VALUE)
@@ -96,6 +91,8 @@ class SipClient(
         val invite = createInvite()
         currentInvite = invite
         sendMessage(invite)
+        inviteStartedAt = System.nanoTime()
+        nextInviteRetryAt = inviteStartedAt + inviteRetryInterval
         state = CallState.CALLING
     }
 
@@ -252,6 +249,29 @@ class SipClient(
         state = CallState.ENDING
     }
 
+    fun processTimers() {
+        if (state != CallState.CALLING || callProgressReceived) {
+            return
+        }
+
+        val now = System.nanoTime()
+
+        if (now - inviteStartedAt >= 32_000_000_000L) {
+            println("INVITE timeout")
+            state = CallState.ENDED
+            return
+        }
+
+        if (now >= nextInviteRetryAt) {
+            val invite = checkNotNull(currentInvite)
+            sendMessage(invite)
+
+            println("INVITE resent")
+
+            inviteRetryInterval *= 2
+            nextInviteRetryAt = now + inviteRetryInterval
+        }
+    }
 
     fun replyToBye(request: SipMessage) {
         val requestCallId = request.headers.first {
@@ -377,4 +397,3 @@ class SipClient(
         selector.close()
     }
 }
-
