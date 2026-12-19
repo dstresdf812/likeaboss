@@ -1,0 +1,30 @@
+[3ms][info][gc,init] CardTable entry size: 512
+[3ms][info][gc     ] Using G1
+[4ms][info][gc,init] Version: 24.0.2+12-54 (release)
+[4ms][info][gc,init] CPUs: 12 total, 12 available
+[4ms][info][gc,init] Memory: 24576M
+[4ms][info][gc,init] Large Page Support: Disabled
+[4ms][info][gc,init] NUMA Support: Disabled
+[4ms][info][gc,init] Compressed Oops: Enabled (Non-zero based)
+[4ms][info][gc,init] Heap Region Size: 4M
+[4ms][info][gc,init] Heap Min Capacity: 8M
+[4ms][info][gc,init] Heap Initial Capacity: 384M
+[4ms][info][gc,init] Heap Max Capacity: 6G
+[4ms][info][gc,init] Pre-touch: Disabled
+[4ms][info][gc,init] Parallel Workers: 10
+[4ms][info][gc,init] Concurrent Workers: 3
+[4ms][info][gc,init] Concurrent Refinement Workers: 10
+[4ms][info][gc,init] Periodic GC: Disabled
+[5ms][info][gc,metaspace] CDS archive(s) mapped at: [0x000001e000000000-0x000001e000d18000-0x000001e000d18000), size 13729792, SharedBaseAddress: 0x000001e000000000, ArchiveRelocationMode: 1.
+[5ms][info][gc,metaspace] Compressed class space mapped at: 0x000001e001000000-0x000001e041000000, reserved size: 1073741824
+[5ms][info][gc,metaspace] UseCompressedClassPointers 1, UseCompactObjectHeaders 0
+[5ms][info][gc,metaspace] Narrow klass pointer bits 32, Max shift 3
+[5ms][info][gc,metaspace] Narrow klass base: 0x000001e000000000, Narrow klass shift: 0
+[5ms][info][gc,metaspace] Encoding Range: [0x000001e000000000 - 0x000001e100000000), (4294967296 bytes)
+[5ms][info][gc,metaspace] Klass Range:    [0x000001e000000000 - 0x000001e041000000), (1090519040 bytes)
+[5ms][info][gc,metaspace] Klass ID Range:  [8 - 1090519033) (1090519025)
+[228391ms][info][gc,heap,exit] Heap
+[228391ms][info][gc,heap,exit]  garbage-first heap   total reserved 6291456K, committed 397312K, used 33886K [0x0000000a79000000, 0x0000000bf9000000)
+[228391ms][info][gc,heap,exit]   region size 4096K, 6 young (24576K), 0 survivors (0K)
+[228391ms][info][gc,heap,exit]  Metaspace       used 4335K, committed 4544K, reserved 1114112K
+[228391ms][info][gc,heap,exit]   class space    used 271K, committed 384K, reserved 1048576K
